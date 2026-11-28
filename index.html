@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827"><link rel="manifest" href="manifest.webmanifest">
+<title>My Money</title>
+<style>
+:root{font-family:Arial,sans-serif;color:#eaf0f8;background:#0b1220}*{box-sizing:border-box}body{margin:0;padding:18px;max-width:850px;margin:auto}
+h1{margin:5px 0 2px}.muted{color:#9aa9bd;font-size:13px}.card{background:#151f30;border:1px solid #26364d;border-radius:15px;padding:16px;margin:14px 0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.amount{font-size:25px;font-weight:bold;margin-top:8px}
+label{display:block;font-size:13px;color:#aebbd0;margin:10px 0 5px}input,select,button{width:100%;padding:12px;border-radius:9px;border:1px solid #34465f;background:#0e1929;color:#fff;font-size:15px}
+button{background:#3878ef;border:0;font-weight:bold;margin-top:12px;cursor:pointer}.secondary{background:#29384e}.danger{background:#9e3543}.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}
+.tx{border-top:1px solid #29384e;padding:10px 0;display:flex;justify-content:space-between;gap:8px}.tx small{display:block;color:#9aa9bd;margin-top:4px}
+.good{color:#53d69a}.bad{color:#ff7887}.actions{display:flex;gap:6px}.actions button{width:auto;padding:7px 10px;margin:0;font-size:12px}
+@media(max-width:520px){body{padding:12px}.grid{grid-template-columns:1fr 1fr}.amount{font-size:20px}}
+</style></head>
+<body>
+<h1>My Money</h1><div class="muted">Personal income & expense tracker · Offline ready</div>
+<div class="grid">
+ <div class="card"><div class="muted">Cash in Hand</div><div class="amount" id="cash">₹0</div></div>
+ <div class="card"><div class="muted">Online / Bank</div><div class="amount" id="bank">₹0</div></div>
+</div>
+<div class="card"><div class="muted">Total Money</div><div class="amount" id="total">₹0</div></div>
+<div class="card"><h3>Opening balances</h3><div class="row"><div><label>Cash (₹)</label><input id="openCash" type="number" min="0" step="0.01"></div><div><label>Online / Bank (₹)</label><input id="openBank" type="number" min="0" step="0.01"></div></div><button onclick="saveOpening()">Save opening balances</button></div>
+<div class="card"><h3 id="formTitle">Add transaction</h3>
+<label>Type</label><select id="type"><option value="income">Income / Credit</option><option value="expense">Expense / Debit</option><option value="transfer">Transfer</option></select>
+<div class="row"><div><label>Amount (₹)</label><input id="amount" type="number" min="0.01" step="0.01" placeholder="0"></div><div><label>Date</label><input id="date" type="date"></div></div>
+<div class="row"><div><label>Account</label><select id="account"><option value="cash">Cash in Hand</option><option value="bank">Online / Bank</option></select></div><div><label>Category</label><select id="category"><option>Salary</option><option>Food</option><option>Travel</option><option>Shopping</option><option>Bills</option><option>Rent</option><option>Health</option><option>Education</option><option>Other</option></select></div></div>
+<div id="transferFields" style="display:none"><label>Transfer to</label><select id="toAccount"><option value="bank">Online / Bank</option><option value="cash">Cash in Hand</option></select></div>
+<label>Note (optional)</label><input id="note" placeholder="Description">
+<button onclick="saveTx()">Save transaction</button><button class="secondary" onclick="cancelEdit()" id="cancel" style="display:none">Cancel edit</button>
+</div>
+<div class="card"><h3>Monthly report</h3><label>Select month</label><input id="month" type="month"><div class="grid"><div><div class="muted">Income</div><div class="amount good" id="income">₹0</div></div><div><div class="muted">Expense</div><div class="amount bad" id="expense">₹0</div></div></div><p>Net savings: <b id="net">₹0</b></p><h4>Expense by category</h4><div id="cats" class="muted">No expenses yet</div></div>
+<div class="card"><h3>Transactions</h3><div id="transactions" class="muted">No transactions yet</div></div>
+<div class="card"><h3>Backup & restore</h3><button class="secondary" onclick="backup()">Download JSON backup</button><label>Restore backup</label><input type="file" id="restoreFile" accept="application/json" onchange="restore(event)"><button class="secondary" onclick="csv()">Export CSV</button><p class="muted">Your data is saved on this device/browser. Download backups regularly.</p></div>
+<script>
+const KEY='my-money-v1';let data=JSON.parse(localStorage.getItem(KEY)||'{"opening":{"cash":0,"bank":0},"tx":[]}'),editing=null;
+const $=id=>document.getElementById(id), money=n=>'₹'+Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:2});
+function persist(){localStorage.setItem(KEY,JSON.stringify(data));render()}
+function saveOpening(){data.opening={cash:+$('openCash').value||0,bank:+$('openBank').value||0};persist()}
+function balances(){let b={...data.opening};for(const t of data.tx){if(t.type==='income')b[t.account]+=t.amount;else if(t.type==='expense')b[t.account]-=t.amount;else{b[t.account]-=t.amount;b[t.toAccount]+=t.amount}}return b}
+function saveTx(){let amount=+$('amount').value,date=$('date').value,type=$('type').value,account=$('account').value;if(!(amount>0)||!date){alert('Please enter a valid amount and date.');return}let t={id:editing||Date.now(),type,amount,date,account,category:$('category').value,note:$('note').value,toAccount:$('toAccount').value};if(type==='transfer'&&t.toAccount===account){alert('Choose a different destination account.');return}if(editing){let i=data.tx.findIndex(x=>x.id===editing);data.tx[i]=t}else data.tx.push(t);cancelEdit();persist()}
+function editTx(id){let t=data.tx.find(x=>x.id===id);editing=id;$('type').value=t.type;$('amount').value=t.amount;$('date').value=t.date;$('account').value=t.account;$('category').value=t.category;$('note').value=t.note;$('toAccount').value=t.toAccount||'bank';$('formTitle').textContent='Edit transaction';$('cancel').style.display='block';toggleTransfer();window.scrollTo({top:0,behavior:'smooth'})}
+function cancelEdit(){editing=null;$('formTitle').textContent='Add transaction';$('cancel').style.display='none';$('amount').value='';$('note').value='';$('date').value=new Date().toISOString().slice(0,10)}
+function delTx(id){if(confirm('Delete this transaction?')){data.tx=data.tx.filter(t=>t.id!==id);persist()}}
+function toggleTransfer(){$('transferFields').style.display=$('type').value==='transfer'?'block':'none'}$('type').addEventListener('change',toggleTransfer);
+function render(){let b=balances();$('cash').textContent=money(b.cash);$('bank').textContent=money(b.bank);$('total').textContent=money(b.cash+b.bank);$('openCash').value=data.opening.cash;$('openBank').value=data.opening.bank;
+let m=$('month').value||new Date().toISOString().slice(0,7);$('month').value=m;let tx=data.tx.filter(t=>t.date.startsWith(m)),inc=tx.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0),exp=tx.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);$('income').textContent=money(inc);$('expense').textContent=money(exp);$('net').textContent=money(inc-exp);
+let c={};tx.filter(t=>t.type==='expense').forEach(t=>c[t.category]=(c[t.category]||0)+t.amount);$('cats').innerHTML=Object.keys(c).length?Object.entries(c).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${k}: <b>${money(v)}</b>`).join('<br>'):'No expenses yet';
+$('transactions').innerHTML=data.tx.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id).map(t=>`<div class="tx"><div><b class="${t.type==='income'?'good':t.type==='expense'?'bad':''}">${t.type==='income'?'+':t.type==='expense'?'-':'↔'}${money(t.amount)}</b><small>${t.date} · ${t.type==='transfer'?'Transfer':t.category} · ${t.account==='cash'?'Cash':'Bank'}${t.note?' · '+esc(t.note):''}</small></div><div class="actions"><button class="secondary" onclick="editTx(${t.id})">Edit</button><button class="danger" onclick="delTx(${t.id})">Delete</button></div></div>`).join('')||'No transactions yet'}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function backup(){download('my-money-backup.json',JSON.stringify(data,null,2),'application/json')}
+function restore(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let d=JSON.parse(r.result);if(!d.opening||!Array.isArray(d.tx))throw 0;if(confirm('Replace current data with this backup?')){data=d;persist()}}catch{alert('Invalid backup file')}};r.readAsText(f)}
+function csv(){let rows=[['date','type','amount','account','category','note'],...data.tx.map(t=>[t.date,t.type,t.amount,t.account,t.category,t.note||''])];download('my-money-transactions.csv',rows.map(r=>r.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(',')).join('\n'),'text/csv')}
+function download(name,content,type){let a=document.createElement('a'),u=URL.createObjectURL(new Blob([content],{type}));a.href=u;a.download=name;a.click();URL.revokeObjectURL(u)}
+$('month').addEventListener('change',render);$('date').value=new Date().toISOString().slice(0,10);render();
+if('serviceWorker'in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js');
+</script></body></html>
